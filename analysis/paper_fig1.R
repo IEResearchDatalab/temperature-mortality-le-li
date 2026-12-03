@@ -284,18 +284,11 @@ make_plot <- function(d) {
   d[, `:=`(stack_end = cumsum(risk), stack_start = cumsum(risk) - risk),
     by = .(scenario, period, branch, age_band, direction)]
 
-  # Give cold and heat equal visual width while allowing different numeric
-  # scales. Simon's requested Europe scales are 0–2,000 for cold and 0–500,
-  # 0–1,000 and 0–1,500 for heat. Regional supplements expand only when
-  # required to avoid clipping.
-  requested_heat_limits <- c(`2020` = 500, `2055` = 1000, `2095` = 1500)
   round_up_500 <- function(x) 500 * ceiling(x / 500)
-  cold_limit <- max(2000, round_up_500(d[direction == "cold", max(stack_end)]))
-  required_heat <- d[direction == "heat", .(required = max(stack_end)), by = year_start]
-  heat_limits <- requested_heat_limits
-  heat_limits[as.character(required_heat$year_start)] <- pmax(
-    heat_limits[as.character(required_heat$year_start)],
-    vapply(required_heat$required, round_up_500, numeric(1)))
+  limits_by_period <- d[, .(
+    cold_limit = round_up_500(max(stack_end[direction == "cold"], na.rm = TRUE)),
+    heat_limit = round_up_500(max(stack_end[direction == "heat"], na.rm = TRUE))
+  ), by = year_start]
 
   legend_values <- c(
     setNames(range_colours[ranges], paste("with_cc", ranges, sep = ":")),
@@ -307,11 +300,10 @@ make_plot <- function(d) {
 
   make_period_panel <- function(period_start, panel_index) {
     pd <- copy(d[year_start == period_start])
-    heat_limit <- unname(heat_limits[as.character(period_start)])
-    heat_factor <- cold_limit / heat_limit
-    pd[direction == "heat", `:=`(
-      xmin = stack_start * heat_factor,
-      xmax = stack_end * heat_factor)]
+    period_limits <- limits_by_period[year_start == period_start]
+    cold_limit <- period_limits$cold_limit
+    heat_limit <- period_limits$heat_limit
+    pd[direction == "heat", `:=`(xmin = stack_start, xmax = stack_end)]
     pd[direction == "cold", `:=`(
       xmin = -stack_end,
       xmax = -stack_start)]
@@ -331,7 +323,7 @@ make_plot <- function(d) {
     heat_step <- if (heat_limit <= 500) 250 else 500
     cold_ticks <- seq(-cold_limit, 0, by = 500)
     heat_ticks <- seq(heat_step, heat_limit, by = heat_step)
-    axis_breaks <- c(cold_ticks, heat_ticks * heat_factor)
+    axis_breaks <- c(cold_ticks, heat_ticks)
     axis_labels <- format(c(abs(cold_ticks), heat_ticks), big.mark = ",", trim = TRUE)
 
     p <- ggplot(pd) +
@@ -344,7 +336,7 @@ make_plot <- function(d) {
                 fontface = "bold", size = 2.8, colour = "#333333") +
       facet_grid(scenario ~ ., switch = "y") +
       scale_x_continuous(
-        limits = c(-cold_limit, cold_limit), breaks = axis_breaks, labels = axis_labels,
+        limits = c(-cold_limit, heat_limit), breaks = axis_breaks, labels = axis_labels,
         expand = expansion(mult = 0)) +
       scale_y_continuous(
         breaks = seq_along(age_levels), labels = age_levels,
@@ -380,23 +372,12 @@ make_plot <- function(d) {
   }
 
   panels <- lapply(seq_along(starts), function(i) make_period_panel(starts[i], i))
-  p <- wrap_plots(panels, nrow = 1, guides = "collect") +
-    plot_annotation(
-      title = paste0(label, ": absolute risk of temperature-attributable death by age and temperature range", title_suffix),
-      subtitle = "Each age group: upper bar with climate change, lower (pale) bar without; 5-year period means.",
-      caption = footnote,
-      theme = theme(
-        plot.title = element_text(face = "bold", size = 15),
-        plot.subtitle = element_text(colour = "#555555"),
-        plot.caption = element_text(size = 7.8, hjust = 0))) &
+  p <- wrap_plots(panels, nrow = 1, guides = "collect") &
     theme(legend.position = "bottom")
 
   list(
     plot = p,
-    scales = data.table(
-      period_start = starts,
-      cold_limit = cold_limit,
-      heat_limit = unname(heat_limits[as.character(starts)])))
+    scales = limits_by_period[match(starts, year_start)])
 }
 
 message("[Figure 1] Rendering figures...")

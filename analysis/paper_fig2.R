@@ -157,7 +157,7 @@ plot_stacked <- function(data, xvar, net, x_label, y_label, show_strips, limits 
     geom_point(data = net, aes(x = .data[[xvar]], y = value, shape = "Cold and heat together"),
                inherit.aes = FALSE, size = 2.2, colour = "black") +
     geom_hline(yintercept = 0, linewidth = 0.35) +
-    facet_grid(ssp_label ~ ., scales = "fixed", switch = "y") +
+    facet_grid(ssp_label ~ ., scales = "free_y", switch = "y") +
     scale_fill_manual(values = range_colours, labels = range_labels, drop = FALSE) +
     scale_shape_manual(
       name = NULL, values = c("Cold and heat together" = 18),
@@ -215,19 +215,16 @@ make_age_panel <- function(start_period, end_period, title) {
 
 first <- make_age_panel(2020L, 2055L, "b. By age group, 2020-24 to 2055-59")
 second <- make_age_panel(2055L, 2095L, "c. By age group, 2055-59 to 2095-99")
-age_limits <- range(c(0, first$data$value, first$net$value, second$data$value, second$net$value))
-age_limits <- age_limits + c(-1, 1) * diff(age_limits) * 0.06
-
 p_first <- plot_stacked(
   first$data, "age_band", first$net, "Age group", "Months of LE65 per decade",
-  FALSE, age_limits
+  FALSE
 ) +
   labs(title = first$title) +
   theme(axis.text.x = element_text(angle = 90, vjust = 0.5, size = 7),
         legend.position = "none")
 p_second <- plot_stacked(
   second$data, "age_band", second$net, "Age group", "Months of LE65 per decade",
-  FALSE, age_limits
+  FALSE
 ) +
   labs(title = second$title) +
   theme(axis.text.x = element_text(angle = 90, vjust = 0.5, size = 7),

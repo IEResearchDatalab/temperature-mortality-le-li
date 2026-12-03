@@ -227,9 +227,8 @@ p_bars <- ggplot(bar_data, bar_mapping) +
   ) +
   scale_y_continuous(breaks = scales::breaks_extended(n = 6),
                      labels = scales::label_number(style_negative = "minus")) +
-  coord_cartesian(ylim = bar_limits) +
   facet_grid(
-    ssp_label ~ interval, scales = "fixed", switch = "y",
+    ssp_label ~ interval, scales = "free_y", switch = "y",
     labeller = labeller(interval = as_labeller(c(
       "a. By age, 2020–24 → 2055–59" = "a. By age group, 2020-24 to 2055-59",
       "b. By age, 2055–59 → 2095–99" = "b. By age group, 2055-59 to 2095-99"
