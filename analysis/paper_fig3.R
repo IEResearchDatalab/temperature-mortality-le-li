@@ -62,9 +62,9 @@ exploratory_style <- exploratory_style_value == "1"
 cause_group <- function(x) fifelse(x %chin% cold_causes, "cold",
                                    fifelse(x %chin% heat_causes, "heat", "rest"))
 
-read_ssp <- function(ssp) {
-  path <- file.path(batch_root, "geographies", paste0("ssp", ssp), geo_level,
-                    geo_id, "04_within_branch_period_decomposition.csv")
+read_ssp <- function(ssp, level = geo_level, id = geo_id) {
+  path <- file.path(batch_root, "geographies", paste0("ssp", ssp), level,
+                    id, "04_within_branch_period_decomposition.csv")
   if (!file.exists(path)) stop("Missing within-branch decomposition: ", path, call. = FALSE)
   x <- fread(path)[gcm == "ENSEMBLE" & branch == "with_cc"]
   if (!nrow(x) || length(setdiff(range_levels, unique(x$cause)))) {
@@ -81,8 +81,12 @@ read_ssp <- function(ssp) {
   x
 }
 
-d <- rbindlist(lapply(ssp_set, read_ssp))
-d[, ssp_label := factor(ssp_label, levels = ssp_labels[ssp_order])]
+load_geo <- function(id) {
+  x <- rbindlist(lapply(ssp_set, read_ssp, id = id))
+  x[, ssp_label := factor(ssp_label, levels = ssp_labels[ssp_order])]
+  x
+}
+d <- load_geo(geo_id)
 geo_labels <- unique(d$label)
 if (length(geo_labels) != 1L) stop("Geography label is not unique.", call. = FALSE)
 geo_label <- geo_labels[[1]]
@@ -92,8 +96,8 @@ intervals <- data.table(
   start = c(2020L, 2055L), end = c(2055L, 2095L)
 )
 
-make_bars <- function(causes, collapse = TRUE) {
-  source <- d[cause %chin% causes]
+make_bars <- function(causes, collapse = TRUE, src = d) {
+  source <- src[cause %chin% causes]
   if (collapse) source[, display_cause := cause_group(cause)]
   else source[, display_cause := cause]
   bars <- rbindlist(lapply(seq_len(nrow(intervals)), function(i) {
@@ -138,22 +142,37 @@ net_labels[, label := paste0(
 net_labels <- merge(net_labels, crossovers, by = c("ssp", "ssp_label", "interval"))
 
 bar_extent <- bars[, .(
-  positive = sum(pmax(value, 0)),
-  negative = sum(pmin(value, 0))
+  positive = max(pmax(value, 0)),
+  negative = min(pmin(value, 0))
 ), by = .(ssp, ssp_label, interval, age_band)]
 bar_panel_extent <- bar_extent[, .(
   positive = max(positive),
   negative = min(negative)
 ), by = .(ssp, ssp_label, interval)]
 net_labels <- merge(net_labels, bar_panel_extent, by = c("ssp", "ssp_label", "interval"))
-bar_limits <- range(c(0, bars$value, bar_extent$positive, bar_extent$negative))
-bar_padding <- diff(bar_limits) * 0.24
-bar_limits <- bar_limits + c(-bar_padding, bar_padding)
-net_labels[, `:=`(x = 0.55, y = bar_limits[1] + diff(bar_limits) * 0.025)]
+# y-range by SSP row (Simon, 25 Nov), shared by panels a and b and, for the
+# regional supplements, by the four regions. Labels are placed within each row.
+share_ids <- if (geo_level == "region") {
+  list.dirs(file.path(batch_root, "geographies", paste0("ssp", ssp_set[[1]]), "region"),
+            full.names = FALSE, recursive = FALSE)
+} else geo_id
+if (!geo_id %in% share_ids) stop("Geography ", geo_id, " is not among the shared regions.", call. = FALSE)
+row_extent <- function(b) {
+  b[, .(positive = max(pmax(value, 0)), negative = min(pmin(value, 0))),
+    by = .(ssp_label, interval, age_band)][
+    , .(lo = min(0, negative), hi = max(0, positive)), by = ssp_label]
+}
+row_limits <- rbindlist(lapply(share_ids, function(id) {
+  row_extent(if (id == geo_id) bars else make_bars(c(cold_causes, heat_causes), TRUE, load_geo(id)))
+}))[, .(lo = min(lo), hi = max(hi)), by = ssp_label]
+row_limits[, `:=`(axis_min = lo - 0.30 * (hi - lo), axis_max = hi + 0.30 * (hi - lo))]
+row_limits[, span := axis_max - axis_min]
+net_labels <- merge(net_labels, row_limits[, .(ssp_label, axis_min, axis_max, span)], by = "ssp_label")
+net_labels[, `:=`(x = 0.55, y = axis_min + span * 0.025)]
 net_labels[, `:=`(
   crossover_x = fifelse(is.finite(crossover), pmin(crossover + 0.1, 7.9), 8),
-  crossover_y = positive + diff(bar_limits) * 0.035,
-  crossover_side_y = positive + diff(bar_limits) * 0.12
+  crossover_y = positive + span * 0.035,
+  crossover_side_y = positive + span * 0.12
 )]
 net_label_plot <- copy(net_labels)
 net_label_plot[, `:=`(
@@ -164,29 +183,25 @@ net_label_plot[, `:=`(
   ),
   x = fifelse(is.finite(crossover) & (crossover - 0.5) <= 4.5, 8.35, 0.65),
   hjust = fifelse(is.finite(crossover) & (crossover - 0.5) <= 4.5, 1, 0),
-  y = bar_limits[1] + diff(bar_limits) * 0.05
+  y = axis_min + span * 0.05
 )]
 main_axis_checks <- bar_panel_extent[, .(
   data_min = min(negative),
   data_max = max(positive)
 ), by = .(ssp, ssp_label, interval)]
-main_axis_checks[, `:=`(axis_min = bar_limits[1], axis_max = bar_limits[2])]
+main_axis_checks <- merge(main_axis_checks, row_limits[, .(ssp_label, axis_min, axis_max)], by = "ssp_label")
 main_axis_checks[, status := ifelse(
   data_min >= axis_min & data_max <= axis_max,
   "PASS", "FAIL"
 )]
 if (any(main_axis_checks$status != "PASS") ||
-    any(net_labels$y < bar_limits[1] | net_labels$y > bar_limits[2]) ||
-    any(net_labels$crossover_side_y > bar_limits[2], na.rm = TRUE)) {
-  stop("Figure 3 age bars or labels exceed the shared y-axis limits.", call. = FALSE)
+    any(net_labels$y < net_labels$axis_min | net_labels$y > net_labels$axis_max) ||
+    any(net_labels$crossover_side_y > net_labels$axis_max, na.rm = TRUE)) {
+  stop("Figure 3 age bars or labels exceed the row y-axis limits.", call. = FALSE)
 }
-message(
-  "Main age-bar shared y-limits for ", geo_level, "/", geo_id, ": ",
-  paste(format(bar_limits, digits = 6), collapse = " to "),
-  "; data extents: ",
-  paste(format(range(c(bar_panel_extent$negative, bar_panel_extent$positive)),
-               digits = 6), collapse = " to ")
-)
+message("Row y-limits for ", geo_level, "/", geo_id, " (shared by ",
+        paste(share_ids, collapse = ", "), "):")
+print(row_limits)
 print(main_axis_checks)
 
 bar_data <- bars
@@ -209,6 +224,14 @@ p_bars <- ggplot(bar_data, bar_mapping) +
     colour = "#777777", linewidth = 0.35, linetype = "dotted"
   ) +
   geom_hline(yintercept = 0, linewidth = 0.35) +
+  geom_blank(
+    data = rbind(
+      row_limits[, .(ssp_label, value = axis_min)],
+      row_limits[, .(ssp_label, value = axis_max)]
+    )[, .(interval = factor(intervals$interval, levels = intervals$interval)),
+      by = .(ssp_label, value)],
+    aes(x = 1, y = value), inherit.aes = FALSE
+  ) +
   geom_text(data = net_label_plot, aes(x = x, y = y, label = label, hjust = hjust),
             inherit.aes = FALSE, vjust = 0, size = 2.5, colour = "#444444") +
   geom_text(data = net_labels[is.finite(crossover)],
@@ -227,9 +250,8 @@ p_bars <- ggplot(bar_data, bar_mapping) +
   ) +
   scale_y_continuous(breaks = scales::breaks_extended(n = 6),
                      labels = scales::label_number(style_negative = "minus")) +
-  coord_cartesian(ylim = bar_limits) +
   facet_grid(
-    ssp_label ~ interval, scales = "fixed", switch = "y",
+    ssp_label ~ interval, scales = "free_y", switch = "y",
     labeller = labeller(interval = as_labeller(c(
       "a. By age, 2020–24 → 2055–59" = "a. By age group, 2020-24 to 2055-59",
       "b. By age, 2055–59 → 2095–99" = "b. By age group, 2055-59 to 2095-99"
