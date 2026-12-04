@@ -365,14 +365,17 @@ make_plot <- function(d) {
         panel.spacing.y = unit(0.75, "lines"),
         plot.margin = margin(
           5.5,
-          if (panel_index < length(starts)) 20 else 5.5,
+          if (panel_index < length(starts)) 34 else 5.5,
           5.5,
-          if (panel_index > 1L) 20 else 5.5))
+          if (panel_index > 1L) 34 else 5.5))
     p
   }
 
   panels <- lapply(seq_along(starts), function(i) make_period_panel(starts[i], i))
-  p <- wrap_plots(panels, nrow = 1, guides = "collect") &
+  # Column widths follow each column's axis length (cold + heat), so one unit of
+  # risk has the same length in every column and time slices compare directly.
+  column_lengths <- limits_by_period[match(starts, year_start), cold_limit + heat_limit]
+  p <- wrap_plots(panels, nrow = 1, widths = column_lengths, guides = "collect") &
     theme(legend.position = "bottom")
 
   list(
