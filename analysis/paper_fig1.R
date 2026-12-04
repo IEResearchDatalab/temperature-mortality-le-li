@@ -317,8 +317,8 @@ make_plot <- function(d) {
     }
     sides <- unique(pd[, .(scenario)])
     sides <- rbind(
-      sides[, .(scenario, x = -0.55 * cold_limit, y = 7.65, text = "Cold")],
-      sides[, .(scenario, x = 0.55 * cold_limit, y = 7.65, text = "Heat")])
+      sides[, .(scenario, x = -0.5 * cold_limit, y = 7.65, text = "Cold")],
+      sides[, .(scenario, x = 0.5 * heat_limit, y = 7.65, text = "Heat")])
 
     heat_step <- if (heat_limit <= 500) 250 else 500
     cold_ticks <- seq(-cold_limit, 0, by = 500)
