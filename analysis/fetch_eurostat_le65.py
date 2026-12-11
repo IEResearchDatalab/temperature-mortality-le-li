@@ -2,21 +2,29 @@
 """Fetch the Eurostat LE65 validation slice.
 
 Requires: Python requests and the Eurostat demo_mlexpec API; no pipeline run.
-Produces: the OUTPUT.csv consumed by analysis/literature_validation.R.
+Produces: the OUTPUT.csv consumed by analysis/literature_validation.R, and
+  OUTPUT.csv.manifest.json with the retrieval time (UTC), the request URL, the
+  dataset's last update reported by Eurostat and the SHA-256 of OUTPUT.csv.
 How to run: python analysis/fetch_eurostat_le65.py results/paper_validation_new/eurostat_le65.csv
-Notes: the API is queried at run time, so record the retrieval date for review.
+Notes: the API is queried at run time; cite the manifest's retrieval date as the
+  access date of the Eurostat data.
 """
 
 import csv
+import datetime
+import hashlib
 import itertools
+import json
 import math
+import subprocess
 import sys
 from pathlib import Path
 
 import requests
 
 
-API = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/demo_mlexpec"
+DATASET = "demo_mlexpec"
+API = f"https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/{DATASET}"
 GEOS = ["EU27_2020", "ES", "SE", "PL"]
 YEARS = ["2019", "2023"]
 
@@ -58,11 +66,13 @@ def main(output):
     ]
     params.extend(("geo", geo) for geo in GEOS)
     params.extend(("time", year) for year in YEARS)
+    retrieved_at = datetime.datetime.now(datetime.timezone.utc)
     response = requests.get(API, params=params, timeout=60)
     response.raise_for_status()
+    payload = response.json()
     rows = [
         row
-        for row in flatten_jsonstat(response.json())
+        for row in flatten_jsonstat(payload)
         if row.get("geo") in GEOS and row.get("time") in YEARS
     ]
     if len(rows) != len(GEOS) * len(YEARS):
@@ -83,7 +93,40 @@ def main(output):
                     "source_url": response.url,
                 }
             )
+    write_manifest(output, retrieved_at, response, payload, len(rows))
     print(output)
+
+
+def git_commit():
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True,
+            cwd=Path(__file__).resolve().parent,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def write_manifest(output, retrieved_at, response, payload, n_rows):
+    """Record when and how the data were retrieved (the access date to cite)."""
+    manifest = {
+        "dataset": DATASET,
+        "publisher": "Eurostat",
+        "retrieved_at_utc": retrieved_at.isoformat(timespec="seconds"),
+        "access_date": retrieved_at.date().isoformat(),
+        "request_url": response.url,
+        "http_status": response.status_code,
+        "eurostat_last_update": payload.get("updated"),
+        "dataset_label": payload.get("label"),
+        "rows": n_rows,
+        "output": output.name,
+        "output_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
+        "script": "analysis/fetch_eurostat_le65.py",
+        "git_commit": git_commit(),
+    }
+    path = output.with_name(output.name + ".manifest.json")
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(path)
 
 
 if __name__ == "__main__":
