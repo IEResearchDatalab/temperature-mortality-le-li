@@ -77,12 +77,21 @@ needed <- c("data/city_results.csv", "data/wittgenstein_pop.csv", "data/wittgens
 if (any(!file.exists(needed))) stop("Missing input: ", paste(needed[!file.exists(needed)], collapse = ", "))
 
 message("[Figure 1] Preparing exact-band demography...")
-meta <- fread("data/city_results.csv")
-meta <- unique(meta[agegroup == "75-84", .(
+city_results <- fread("data/city_results.csv")
+meta <- unique(city_results[, .(
   city = URAU_CODE, city_name = LABEL, country = CNTR_CODE,
-  country_name = cntr_name, region, city_pop = agepop, city_death = death
+  country_name = cntr_name, region
 )])
-if (nrow(meta) != 854L || anyDuplicated(meta$city)) stop("Expected 854 city calibration rows.")
+if (nrow(meta) != 854L || anyDuplicated(meta$city)) stop("Expected 854 cities.")
+# City population and deaths for each ERF age group. The city-to-country factors
+# are age group-specific, as in Part 00 (pipeline/00_prep_data.R) and Masselot
+# et al. (2025). Before 11 Dec 2026 this script used the 75-84 factors for every
+# age group, which mis-scaled population and deaths at 65-74y and 85y+.
+city_groups <- unique(city_results[agegroup %chin% c("65-74", "75-84", "85+"), .(
+  city = URAU_CODE, agegroup, city_pop = agepop, city_death = death
+)])
+if (nrow(city_groups) != 3L * 854L || anyDuplicated(city_groups, by = c("city", "agegroup")))
+  stop("Expected one calibration row per city and age group 65-74, 75-84, 85+.")
 
 pop <- fread("data/wittgenstein_pop.csv")[
   ssp %in% ssp_set & age %chin% source_bands & sex %chin% c("Female", "Male"),
@@ -100,25 +109,26 @@ if (!nrow(country_band) || anyNA(country_band[, .(pop_k, assr, agegroup)]))
 
 # The three snapshots are each held for five years in the 2000–2014 calibration.
 calibration <- country_band[
-  year_start %in% c(2000L, 2005L, 2010L) & agegroup == "75-84",
+  year_start %in% c(2000L, 2005L, 2010L),
   .(country_pop = sum(pop_k) * 1000,
     country_death = sum(pop_k * (1 - assr) / 5) * 1000),
-  by = .(ssp, country, year_start)
+  by = .(ssp, country, agegroup, year_start)
 ][, .(country_pop = mean(country_pop), country_death = mean(country_death), n = .N),
-  by = .(ssp, country)]
+  by = .(ssp, country, agegroup)]
 if (any(calibration$n != 3L) || any(calibration$country_death <= 0))
   stop("The 2000–2014 calibration snapshots are incomplete.")
-factors <- merge(meta, calibration, by = "country", allow.cartesian = TRUE)
+factors <- merge(merge(meta, city_groups, by = "city"), calibration,
+                 by = c("country", "agegroup"), allow.cartesian = TRUE)
 factors[, `:=`(popfac = city_pop / country_pop, dfac = city_death / country_death)]
-if (nrow(factors) != 854L * length(ssp_set) || any(!is.finite(factors$popfac + factors$dfac)))
+if (nrow(factors) != 3L * 854L * length(ssp_set) || any(!is.finite(factors$popfac + factors$dfac)))
   stop("City calibration factors are incomplete.")
 
 future <- country_band[year_start %in% starts,
   .(country_pop = sum(pop_k) * 1000,
     country_deaths_5y = sum(pop_k * (1 - assr)) * 1000),
   by = .(ssp, country, year_start, source_band, age_band, agegroup)]
-bands <- merge(factors[, .(city, city_name, country, country_name, region, ssp, popfac, dfac)],
-               future, by = c("ssp", "country"), allow.cartesian = TRUE)
+bands <- merge(factors[, .(city, city_name, country, country_name, region, ssp, agegroup, popfac, dfac)],
+               future, by = c("ssp", "country", "agegroup"), allow.cartesian = TRUE)
 bands[, `:=`(population = country_pop * popfac, deaths_5y = country_deaths_5y * dfac)]
 bands <- bands[, .(population = sum(population), deaths_5y = sum(deaths_5y)),
   by = .(city, city_name, country, country_name, region, ssp, year_start, age_band, agegroup)]
@@ -208,22 +218,30 @@ master_checks <- rbindlist(lapply(seq_len(nrow(specs)), function(i) {
 }))
 if (max(master_checks$absolute_difference) > 1e-8) stop("Pooled attribution totals do not match master tables.")
 
-# Exact source population versus the pipeline PCLM population, SSP3 ages 80–84.
+# Exact source population versus the pipeline PCLM population, SSP3, one band
+# in each ERF age group (65–69, 80–84, 85–89), so a scaling error in any group fails.
 # The restored 2020 baseline has a slightly larger open-age PCLM approximation;
 # preserve the existing 0.1% future-period guard and allow at most 0.3% at baseline.
+check_bands <- data.table(age_band = c("65–69", "80–84", "85–89"),
+                          lo = c(65L, 80L, 85L), hi = c(69L, 84L, 89L))
 population_checks <- rbindlist(lapply(meta$city, function(city_id) {
   path <- file.path(batch_root, "ssp3", city_id, "demography", "00_demography_single_age.csv")
-  pclm <- fread(path)[year %in% starts & age %between% c(80L, 84L),
-                      .(pclm_population = sum(pop)), by = .(city = geo_id, year_start = year)]
-  exact <- bands[city == city_id & ssp == 3L & age_band == "80–84",
-                 .(city, year_start, exact_population = population)]
-  merge(exact, pclm, by = c("city", "year_start"))
+  single <- fread(path)[year %in% starts]
+  rbindlist(lapply(seq_len(nrow(check_bands)), function(k) {
+    cb <- check_bands[k]
+    pclm <- single[age %between% c(cb$lo, cb$hi),
+                   .(pclm_population = sum(pop)), by = .(city = geo_id, year_start = year)]
+    exact <- bands[city == city_id & ssp == 3L & age_band == cb$age_band,
+                   .(city, year_start, age_band, exact_population = population)]
+    merge(exact, pclm, by = c("city", "year_start"))
+  }))
 }))
 population_checks[, relative_difference_percent :=
                     100 * (exact_population - pclm_population) / pclm_population]
 population_summary <- population_checks[, .(
-  maximum_absolute_difference_percent = max(abs(relative_difference_percent))), by = year_start]
-population_summary[, maximum_allowed_percent := fifelse(year_start == 2020L, 0.3, 0.1)]
+  maximum_absolute_difference_percent = max(abs(relative_difference_percent))), by = .(year_start, age_band)]
+# 85–89 sits next to the open age interval, where PCLM is least exact (0.18% in 2055).
+population_summary[, maximum_allowed_percent := fifelse(year_start == 2020L | age_band == "85–89", 0.3, 0.1)]
 print(population_summary)
 if (any(population_summary$maximum_absolute_difference_percent >
         population_summary$maximum_allowed_percent))
@@ -402,7 +420,7 @@ for (i in seq_len(nrow(specs))) {
 readme <- c(
   "# Paper figures and tables", "", "## Figure 1", "",
   paste("Figure 1 uses exact Wittgenstein five-year age bands at each period start.",
-        "City population and deaths use separate Masselot calibration factors.",
+        "City population and deaths use separate Masselot calibration factors for each ERF age group (65-74, 75-84, 85+), as in Part 00.",
         "Each five-year death total is spread over 1,825 modelled days.",
         "Attributable deaths are averaged over 19 GCMs before cities are pooled and annual risk is calculated.",
         "The 65–69 and 70–74 bands use the 65–74 exposure-response function.",
