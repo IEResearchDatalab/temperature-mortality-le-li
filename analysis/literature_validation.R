@@ -123,9 +123,14 @@ ours[, `:=`(
   climate_deaths = deaths_with_cc - deaths_without_cc,
   rate_per_100000 = 1e5 * (deaths_with_cc - deaths_without_cc) / pop_with_cc
 )]
+# pop_with_cc is the same population for the cold and heat rows of a group, but it
+# is summed over a different number of causes, so the two copies can differ in the
+# last bit (Arrow's multithreaded sums are not ordered). unique() then returned two
+# values and duplicated the "tot" row; the number of duplicates changed from run to
+# run (e.g. 771 or 774 SSP2 rows for 720 keys). Use one value per group.
 ours_tot <- ours[, .(
   climate_deaths = sum(climate_deaths) / 5,
-  rate_per_100000 = sum(climate_deaths) / unique(pop_with_cc) * 1e5
+  rate_per_100000 = sum(climate_deaths) / mean(pop_with_cc) * 1e5
 ), by = .(geography, ssp, period, agegroup)][, broad_range := "tot"]
 ours <- rbind(
   ours[, .(
@@ -173,6 +178,7 @@ comparison <- merge(
   ours, reference,
   by = c("geography", "ssp", "period", "agegroup", "broad_range")
 )
+stopifnot(!anyDuplicated(comparison, by = c("geography", "ssp", "period", "agegroup", "broad_range")))
 comparison[, `:=`(
   death_abs_difference = climate_deaths - reference_deaths,
   death_relative_error = fifelse(
@@ -333,6 +339,12 @@ if (!file.exists(eurostat_file)) {
   stop("Run analysis/fetch_eurostat_le65.py before this script", call. = FALSE)
 }
 eurostat <- fread(eurostat_file)
+eurostat_manifest <- paste0(eurostat_file, ".manifest.json")
+eurostat_access <- if (file.exists(eurostat_manifest)) {
+  sub('.*"access_date": *"([^"]+)".*', "\\1", paste(readLines(eurostat_manifest), collapse = " "))
+} else {
+  sprintf("not recorded (no manifest; file modified %s)", format(file.mtime(eurostat_file), "%Y-%m-%d %H:%M %Z"))
+}
 baseline_model <- merge(
   demography[period == "2020-2024"], geo_cases,
   by = c("level", "id")
@@ -445,6 +457,7 @@ report <- c(
   "|---|---|---|",
   apply(gate, 1, function(row) paste0("| ", paste(row, collapse = " | "), " |")),
   "",
+  sprintf("Eurostat %s data accessed: %s.", "demo_mlexpec", eurostat_access),
   "SSP1 remains a labelled demographic sensitivity. It is not eligible for the uncertainty run.",
   "The Lloyd repository states that its shared input is fake. This prevents reproduction of a published Spain value, but does not indicate a disagreement with the method.",
   "See the CSV files in this directory for row-level evidence."

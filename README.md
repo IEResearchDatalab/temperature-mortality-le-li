@@ -248,8 +248,11 @@ Table 2 checks read the Table 1 comparison and uncertainty summary just produced
 
 The literature validation also needs Masselot's `eu_period.parquet` and
 `region_period.parquet`, Lloyd's `outdata` reference files listed in the script
-header, and an independently retrieved Eurostat CSV. Set the two reference
-roots to the locations on your system:
+header, and an independently retrieved Eurostat CSV. The fetch script writes
+`eurostat_le65.csv.manifest.json` beside the CSV with the retrieval time (UTC),
+the request URL and Eurostat's last-update stamp; cite its `access_date` as the
+access date of the Eurostat data. Set the two reference roots to the locations
+on your system:
 
 ```bash
 export VALIDATION_ROOT=results/paper_validation_new
