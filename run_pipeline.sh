@@ -127,6 +127,11 @@ export ROOT="$BATCH_ROOT/ssp${SSP}" SSP
 export SKIP_MX_PLAUSIBILITY_CHECK=${SKIP_MX_PLAUSIBILITY_CHECK:-0}
 export ASSR_ONE_REPLACEMENT=${ASSR_ONE_REPLACEMENT:-}
 export DECOMP_ANNUAL=${DECOMP_ANNUAL:-0}
+# Experiment switch (claude/assr-v3-experiment-20261218): city ENSEMBLE runs only
+# the LE/LI levels of Part 04 (no city Horiuchi decompositions) and Objects 2-3
+# are not collected. Pooled geographies are unchanged (full Part 04).
+export ENSEMBLE_LEVELS_ONLY=${ENSEMBLE_LEVELS_ONLY:-0}
+case "$ENSEMBLE_LEVELS_ONLY" in 0|1) ;; *) echo "ERROR: ENSEMBLE_LEVELS_ONLY must be 0 or 1"; exit 2 ;; esac
 export BUILD_PREP_CACHE=${BUILD_PREP_CACHE:-0}
 case "$BUILD_PREP_CACHE" in 0|1) ;; *) echo "ERROR: BUILD_PREP_CACHE must be 0 or 1"; exit 2 ;; esac
 # Horiuchi steps: N = 50 as in Lloyd et al. (2024); on Madrid the results equal
@@ -229,6 +234,7 @@ if [ -s "$manifest" ]; then
   [ "$(manifest_value ssp '')" = "$SSP" ] || mismatch+=" ssp"
   [ "$(manifest_value n_horiuchi '')" = "$N_HORIUCHI" ] || mismatch+=" n_horiuchi"
   [ "$(manifest_value decomp_annual '')" = "$DECOMP_ANNUAL" ] || mismatch+=" decomp_annual"
+  [ "$(manifest_value ensemble_levels_only 0)" = "$ENSEMBLE_LEVELS_ONLY" ] || mismatch+=" ensemble_levels_only"
   [ "$(manifest_value skip_mx_plausibility_check 0)" = "$SKIP_MX_PLAUSIBILITY_CHECK" ] || mismatch+=" skip_mx_plausibility_check"
   [ "$(manifest_value assr_one_replacement none)" = "${ASSR_ONE_REPLACEMENT:-none}" ] || mismatch+=" assr_one_replacement"
   [ "$(manifest_value prep_fingerprint_md5 '')" = "$prep_fingerprint_md5" ] || mismatch+=" prep_fingerprint"
@@ -287,6 +293,7 @@ else
     echo "ncores=$NCORES"
     echo "n_horiuchi=$N_HORIUCHI"
     echo "decomp_annual=$DECOMP_ANNUAL"
+    echo "ensemble_levels_only=$ENSEMBLE_LEVELS_ONLY"
     echo "batch_root=$BATCH_ROOT"
     echo "skip_mx_plausibility_check=$SKIP_MX_PLAUSIBILITY_CHECK"
     echo "assr_one_replacement=${ASSR_ONE_REPLACEMENT:-none}"
@@ -332,7 +339,7 @@ ens_job() {  # ens_job <city>
   local n; n=$(ls "$ROOT/$c"/*/.done 2>/dev/null | grep -v -e /demography/ -e /ENSEMBLE/ | wc -l)
   if [ "$n" -lt 19 ]; then echo "$c ENSEMBLE skipped: only $n/19 GCMs done" >> "$ROOT/failed.txt"; return 0; fi
   if run_part "$c" ENSEMBLE ENSEMBLE 01_attribution && run_part "$c" ENSEMBLE ENSEMBLE 02_single_age &&
-     run_part "$c" ENSEMBLE ENSEMBLE 03_master_table && run_part "$c" ENSEMBLE ENSEMBLE 04_le_li_decomposition; then
+     run_part "$c" ENSEMBLE ENSEMBLE 03_master_table && run_part "$c" ENSEMBLE ENSEMBLE 04_le_li_decomposition LEVELS_ONLY=$ENSEMBLE_LEVELS_ONLY; then
     touch "$d/.done"
   else
     echo "$c ENSEMBLE" >> "$ROOT/failed.txt"
@@ -398,11 +405,15 @@ else
   echo "Skipping pooled geographies because this is a partial city run."
 fi
 
+if [ "$ENSEMBLE_LEVELS_ONLY" = "1" ]; then
+  echo "$(date '+%F %T') step 04: Objects 2 and 3 not collected (ENSEMBLE_LEVELS_ONLY=1)"
+else
 echo "$(date '+%F %T') step 04: collect Objects 2 and 3"
 env ANALYSIS_MODE=collect BATCH_ROOT="$BATCH_ROOT" Rscript pipeline/04_le_li_decomposition.R \
   > "$BATCH_ROOT/collected/04_collect.log" 2>&1 || {
     echo "ERROR: Objects 2 and 3 collection failed"; exit 1;
   }
+fi
 
 nfail=$(cat "$ROOT/failed.txt" 2>/dev/null | wc -l)
 echo "$(date '+%F %T') done; failures: $nfail"
