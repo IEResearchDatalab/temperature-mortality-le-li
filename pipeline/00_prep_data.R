@@ -495,6 +495,10 @@ country_single_agegroup[, `:=`(
   pop_weight = fifelse(country_agegroup_pop > 0, country_pop / country_agegroup_pop, NA_real_),
   death_weight = fifelse(country_agegroup_death > 0, country_death / country_agegroup_death, NA_real_)
 )]
+# Survival ratios stored as exactly 1 (kept as given) can leave a whole ERF age group
+# with zero deaths. Its deaths are then zero at every single age whatever the weights,
+# so the death weights fall back to the population weights (bookkeeping only).
+country_single_agegroup[country_agegroup_death == 0, death_weight := pop_weight]
 
 country_single_agegroup[, `:=`(
   pop_weight = pop_weight / sum(pop_weight),
