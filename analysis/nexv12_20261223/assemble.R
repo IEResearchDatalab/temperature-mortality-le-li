@@ -1,0 +1,38 @@
+# Build the corrected tmeanproj and run the gate checks. Exit 1 if any check fails.
+suppressMessages({library(arrow); library(data.table)})
+out_file <- Sys.getenv("OUT_FILE")
+d <- as.data.table(read_parquet("~/SHARED/temperature-mortality-le-li/data/tmeanproj.gz.parquet"))
+orig_n <- nrow(d); orig_names <- names(d)
+gcms <- c("ACCESS_CM2","ACCESS_ESM1_5","BCC_CSM2_MR","CMCC_ESM2","CanESM5","EC_Earth3","EC_Earth3_Veg_LR","GFDL_ESM4","INM_CM4_8","INM_CM5_0","IPSL_CM6A_LR","KACE_1_0_G","MIROC6","MPI_ESM1_2_HR","MPI_ESM1_2_LR","MRI_ESM2_0","NorESM2_LM","NorESM2_MM")
+keep_before <- copy(d[ssp %in% c("hist","2")])
+fails <- character()
+for (g in gcms) for (s in c("1","3")) {
+  f <- list.files(sprintf("out/%s_ssp%s", g, s), full.names=TRUE)
+  if (length(f) != 85) { fails <- c(fails, sprintf("%s ssp%s: %d years", g, s, length(f))); next }
+  x <- rbindlist(lapply(f, function(p) as.data.table(read_parquet(p))))
+  x[, date := as.IDate(date)]
+  col <- paste0("tas_", g)
+  idx <- d[, .I[ssp == s & date >= as.IDate("2015-01-01")]]
+  m <- x[d[idx, .(URAU_CODE, date)], on=.(URAU_CODE, date), value]
+  if (anyNA(m)) fails <- c(fails, sprintf("%s ssp%s: %d unmatched rows", g, s, sum(is.na(m))))
+  set(d, i=idx, j=col, value=m)
+}
+# gates
+if (nrow(d) != orig_n || !identical(names(d), orig_names)) fails <- c(fails, "shape changed")
+if (!isTRUE(all.equal(d[ssp %in% c("hist","2")], keep_before, check.attributes=FALSE, tolerance=0))) fails <- c(fails, "hist or SSP2 changed")
+g19 <- paste0("tas_", c(gcms, "IITM_ESM"))
+d[, t := rowMeans(.SD), .SDcols=g19]
+j <- d[year(date) %in% 2005:2019, .(t=mean(t)), by=.(URAU_CODE, ssp, per=year(date) >= 2015)]
+j <- dcast(j, URAU_CODE ~ ssp + per, value.var="t")
+jump <- function(s) j[[paste0(s,"_TRUE")]] - j[["hist_FALSE"]]
+rep <- data.table(ssp=c("1","2","3"), mean_jump=sapply(c("1","2","3"), function(s) mean(jump(s))), n_gt1=sapply(c("1","2","3"), function(s) sum(jump(s) > 1)))
+print(rep)
+if (any(rep$n_gt1 > 10)) fails <- c(fails, "cities with a >1C jump at 2015 remain")
+d[, t := NULL]
+fwrite(rep, "assemble_jump_check.csv")
+if (length(fails)) { writeLines(fails, "assemble_FAILED.txt"); cat("FAILED:\n", paste(fails, collapse="\n"), "\n"); quit(status=1) }
+dir.create(dirname(out_file), recursive=TRUE, showWarnings=FALSE)
+tmp <- paste0(out_file, ".tmp")
+write_parquet(d, tmp, compression="gzip")
+stopifnot(file.rename(tmp, out_file))
+cat("written", out_file, "\n")
