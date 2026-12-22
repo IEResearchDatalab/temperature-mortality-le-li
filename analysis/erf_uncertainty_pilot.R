@@ -272,15 +272,13 @@ for (ci in seq_along(selected_cities)) {
       af <- 1 - exp(-pmax(log_rr, 0))
       deaths <- dem_group[agegroup == ag][match(daily$year, year), death]
       weighted <- af * (deaths / 365)
-      heat_idx <- if (tr$mmt > tr$p97_5) {
-        rep("ExtrHeat", nrow(daily))
-      } else {
-        fifelse(
-          daily$temp < tr$p97_5, "ModHeat",
-          fifelse(daily$moving <= tr$p97_5 | daily$temp >= daily$moving,
-                  "ExtrHeat", "NormExtrHeat")
-        )
-      }
+      # Same rule as pipeline/01_attribution.R: no blanket edge rule when the
+      # MMT exceeds the static P97.5; heat days are still split at the moving one.
+      heat_idx <- fifelse(
+        daily$temp < tr$p97_5, "ModHeat",
+        fifelse(daily$moving <= tr$p97_5 | daily$temp >= daily$moving,
+                "ExtrHeat", "NormExtrHeat")
+      )
       range_idx <- fifelse(
         daily$temp < tr$mmt,
         fifelse(daily$temp < tr$p2_5, "ExtrCold", "ModCold"),

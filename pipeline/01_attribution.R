@@ -433,22 +433,20 @@ for (variant in branch_levels) {
 
     # Split at the MMT first. Cold uses the static P2.5. Heat below the static
     # P97.5 is moderate, heat between static and moving P97.5 is normal-extreme,
-    # and heat at/above the moving P97.5 is extreme. If MMT exceeds static
-    # P97.5, all heat is extreme (the pre-existing edge rule).
+    # and heat at/above the moving P97.5 is extreme. The same rule applies when
+    # the MMT exceeds the static P97.5: moderate heat is then empty, and heat
+    # days are still split at the moving threshold (no blanket edge rule, which
+    # would count normal-extreme heat as extreme).
     tv <- age_work$tmean_variant
-    heat_idx <- if (mmt > p97_5) {
-      rep("ExtrHeat", length(tv))
-    } else {
+    heat_idx <- fifelse(
+      tv < p97_5,
+      "ModHeat",
       fifelse(
-        tv < p97_5,
-        "ModHeat",
-        fifelse(
-          age_work$moving_p97_5 <= p97_5 | tv >= age_work$moving_p97_5,
-          "ExtrHeat",
-          "NormExtrHeat"
-        )
+        age_work$moving_p97_5 <= p97_5 | tv >= age_work$moving_p97_5,
+        "ExtrHeat",
+        "NormExtrHeat"
       )
-    }
+    )
     range_idx <- fifelse(
       tv < mmt,
       fifelse(tv < p2_5, "ExtrCold", "ModCold"),
