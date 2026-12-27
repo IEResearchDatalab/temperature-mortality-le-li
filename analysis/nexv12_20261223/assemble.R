@@ -4,6 +4,8 @@ out_file <- Sys.getenv("OUT_FILE")
 d <- as.data.table(read_parquet("~/SHARED/temperature-mortality-le-li/data/tmeanproj.gz.parquet"))
 orig_n <- nrow(d); orig_names <- names(d)
 gcms <- c("ACCESS_CM2","ACCESS_ESM1_5","BCC_CSM2_MR","CMCC_ESM2","CanESM5","EC_Earth3","EC_Earth3_Veg_LR","GFDL_ESM4","INM_CM4_8","INM_CM5_0","IPSL_CM6A_LR","KACE_1_0_G","MIROC6","MPI_ESM1_2_HR","MPI_ESM1_2_LR","MRI_ESM2_0","NorESM2_LM","NorESM2_MM")
+# Only the 854 pipeline cities are corrected; the 16 other cities in tmeanproj keep their original values.
+cities <- fread("city_cells.csv")$URAU_CODE
 keep_before <- copy(d[ssp %in% c("hist","2")])
 fails <- character()
 for (g in gcms) for (s in c("1","3")) {
@@ -12,7 +14,7 @@ for (g in gcms) for (s in c("1","3")) {
   x <- rbindlist(lapply(f, function(p) as.data.table(read_parquet(p))))
   x[, date := as.IDate(date)]
   col <- paste0("tas_", g)
-  idx <- d[, .I[ssp == s & date >= as.IDate("2015-01-01")]]
+  idx <- d[, .I[ssp == s & date >= as.IDate("2015-01-01") & URAU_CODE %in% cities]]
   m <- x[d[idx, .(URAU_CODE, date)], on=.(URAU_CODE, date), value]
   if (anyNA(m)) fails <- c(fails, sprintf("%s ssp%s: %d unmatched rows", g, s, sum(is.na(m))))
   set(d, i=idx, j=col, value=m)
@@ -22,7 +24,7 @@ if (nrow(d) != orig_n || !identical(names(d), orig_names)) fails <- c(fails, "sh
 if (!isTRUE(all.equal(d[ssp %in% c("hist","2")], keep_before, check.attributes=FALSE, tolerance=0))) fails <- c(fails, "hist or SSP2 changed")
 g19 <- paste0("tas_", c(gcms, "IITM_ESM"))
 d[, t := rowMeans(.SD), .SDcols=g19]
-j <- d[year(date) %in% 2005:2019, .(t=mean(t)), by=.(URAU_CODE, ssp, per=year(date) >= 2015)]
+j <- d[year(date) %in% 2005:2019 & URAU_CODE %in% cities, .(t=mean(t)), by=.(URAU_CODE, ssp, per=year(date) >= 2015)]
 j <- dcast(j, URAU_CODE ~ ssp + per, value.var="t")
 jump <- function(s) j[[paste0(s,"_TRUE")]] - j[["hist_FALSE"]]
 rep <- data.table(ssp=c("1","2","3"), mean_jump=sapply(c("1","2","3"), function(s) mean(jump(s))), n_gt1=sapply(c("1","2","3"), function(s) sum(jump(s) > 1)))

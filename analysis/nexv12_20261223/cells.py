@@ -1,4 +1,4 @@
-# Per-city NEX cell that reproduces tmeanproj (searched within +-2 cells of the nearest), from ACCESS-CM2 SSP2-4.5 2015 v1.0.
+# Per-city NEX cell (sea cells skipped) that reproduces tmeanproj (searched within +-2 cells of the nearest), from ACCESS-CM2 SSP2-4.5 2015 v1.0.
 import xarray as xr, pandas as pd, numpy as np
 c = pd.read_csv("cities.csv"); tm = pd.read_csv("../../261222_nex/tm_access_2015.csv", parse_dates=["date"]); tm = tm[tm.ssp.astype(str)=="2"]
 ds = xr.open_dataset("../../261222_nex/tas_day_ACCESS-CM2_ssp245_r1i1p1f1_gn_2015.nc"); lats=ds.lat.values; lons=ds.lon.values
@@ -11,6 +11,7 @@ for i in range(len(c)):
     for dy in range(-2,3):
         for dx in range(-2,3):
             v = A[:, iy[i]+dy-y0, (ix[i]+dx) % len(lons)]
+            if np.isnan(v).all(): continue  # sea cell; a NaN here used to stick as the best match
             e = np.nanmean(np.abs(np.round(v,2)-w[:,i]))
             if best is None or e < best[0]: best=(e,dy,dx)
     out.append((c.URAU_CODE[i], iy[i]+best[1], (ix[i]+best[2]) % len(lons), best[1], best[2], best[0]))
