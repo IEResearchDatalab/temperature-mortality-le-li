@@ -39,6 +39,14 @@ fwrite(rep, "assemble_jump_check.csv")
 if (length(fails)) { writeLines(fails, "assemble_FAILED.txt"); cat("FAILED:\n", paste(fails, collapse="\n"), "\n"); quit(status=1) }
 dir.create(dirname(out_file), recursive=TRUE, showWarnings=FALSE)
 tmp <- paste0(out_file, ".tmp")
-write_parquet(d, tmp, compression="gzip")
+# Row groups of about 1M rows, as in the original file (88 groups). The default chunking gave a footer too large
+# for arrow to read back (27 Dec: every downstream job failed with "Couldn't deserialize thrift: Exceeded size limit").
+write_parquet(d, tmp, compression="gzip", chunk_size=1048576L)
+# Read back the way the pipeline does (arrow::open_dataset) before replacing the output.
+chk <- open_dataset(tmp)
+if (nrow(chk) != nrow(d) || !identical(names(chk), names(d))) stop("read-back check failed: ", nrow(chk), " rows")
+x <- as.data.table(dplyr::collect(dplyr::filter(chk, URAU_CODE == "ES001C", ssp == "1")))
+if (nrow(x) == 0) stop("read-back check failed: no ES001C SSP1 rows")
+cat("read-back OK:", nrow(chk), "rows,", ncol(chk), "columns\n")
 stopifnot(file.rename(tmp, out_file))
 cat("written", out_file, "\n")
