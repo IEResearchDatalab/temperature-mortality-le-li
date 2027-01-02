@@ -290,7 +290,10 @@ expected_endpoints <- data.table(
                   1.561, -8.531, -3.178, -23.129)
 )
 endpoint_check <- plane_source[to_start %in% c(2055L, 2095L)]
-if (geo_level == "europe" && geo_id == "EUROPE") {
+# The expected endpoints are audited values for the original (NEX v1.0) input. PLANE_ENDPOINT_CHECK=record skips the
+# comparison and only records the endpoints (with the corrected NEX v1.2 input they change by design, 2 Jan 2027).
+plane_endpoint_mode <- Sys.getenv("PLANE_ENDPOINT_CHECK", "audit")
+if (geo_level == "europe" && geo_id == "EUROPE" && plane_endpoint_mode == "audit") {
   endpoint_check <- merge(
     endpoint_check, expected_endpoints,
     by = c("ssp", "cause_group", "to_start"), all = TRUE
