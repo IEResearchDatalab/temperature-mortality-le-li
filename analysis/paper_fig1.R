@@ -132,7 +132,10 @@ bands[, `:=`(population = country_pop * popfac, deaths_5y = country_deaths_5y * 
 bands <- bands[, .(population = sum(population), deaths_5y = sum(deaths_5y)),
   by = .(city, city_name, country, country_name, region, ssp, year_start, age_band, agegroup)]
 if (any(bands$population <= 0) || any(bands$deaths_5y < 0)) stop("Invalid band demography.")
-weights <- bands[, .(age_band, death_weight = deaths_5y / sum(deaths_5y)),
+# SSP1 survival ratios stored as exactly 1 (kept as given) can leave a whole ERF age group with zero deaths. Its
+# attributable deaths are then zero too, so the band weights fall back to population weights (bookkeeping only;
+# same rule as pipeline/00_prep_data.R).
+weights <- bands[, .(age_band, death_weight = if (sum(deaths_5y) > 0) deaths_5y / sum(deaths_5y) else population / sum(population)),
                  by = .(city, ssp, year_start, agegroup)]
 weight_sums <- weights[, sum(death_weight), by = .(city, ssp, year_start, agegroup)]$V1
 if (max(abs(weight_sums - 1)) > 1e-12) stop("Band death weights do not sum to one.")
@@ -193,7 +196,9 @@ pool_geo <- function(spec) {
              by = c("ssp", "year_start", "age_band"))
   d[, total_deaths_5y := fifelse(branch == "with_cc", deaths_5y + climate_adjustment, deaths_5y)]
   d[, annual_probability := 1 - exp(-total_deaths_5y / (5 * population))]
-  d[, risk := band_an / total_deaths_5y * annual_probability * 1e5]
+  # A band with no deaths (SSP1 survival ratios of 1, kept as given) has no attributable deaths either: risk 0
+  # (the limit as deaths go to 0). Any other 0/0 still fails the check below.
+  d[, risk := fifelse(total_deaths_5y == 0 & band_an == 0, 0, band_an / total_deaths_5y * annual_probability * 1e5)]
   d[, old_rate := band_an / (5 * population) * 1e5]
   d[, `:=`(geo_level = spec$level, geo_id = spec$id, geography = spec$label)]
   d
