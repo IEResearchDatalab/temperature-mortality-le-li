@@ -445,7 +445,7 @@ p_plane <- ggplot(plane_main, aes(li_days, le_months,
 caption_paragraphs <- c(
   "In panels a and b, contributions over each half-century are shown per decade; grey shading marks ages above the crossover age, where cold's contributions change sign. In panel c, each line shows how changes in cold (or heat) mortality alone have moved LE65 and LI65+ since 2020–24; the total change, which also includes all other causes, is given in the text.",
   "Without climate change, each temperature range's contributions follow the age pattern of falling mortality from all causes (its attributable fraction is fixed); heat contributions that reverse this pattern signal warming outpacing that decline. A five-range version is in the Supplementary Material. Historical P2.5 and P97.5: ERA5-Land, 2000–2014. Projected P97.5: the historical P97.5 plus the change in the calibrated GCM P97.5 over the 15 preceding years.",
-  "For SSP1, Wittgenstein Centre survival ratios stored as exactly 1 were set to 0.9995. Central estimates, mean of 19 GCMs; no uncertainty intervals."
+  "Central estimates, mean of 19 GCMs; no uncertainty intervals."
 )
 supplement_paragraph_2 <- sub(
   "A five-range version is in the Supplementary Material. ", "",

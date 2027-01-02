@@ -810,8 +810,7 @@ footnotes <- c(
 )
 
 table_notes <- c(
-  "Note 1. SSP1\u20132.6: Wittgenstein Centre survival ratios stored as exactly 1 were set to 0.9995 (sensitivity).",
-  "Note 2. SSP2\u20134.5 includes 12 Swiss cities with within-age-band mortality-shape warnings (maximum decline 11.09%)."
+  "Note 1. SSP2\u20134.5 includes 12 Swiss cities with within-age-band mortality-shape warnings (maximum decline 11.09%)."
 )
 
 make_flextable <- function(display, header, sup, title, notes, merge_scenario = TRUE,

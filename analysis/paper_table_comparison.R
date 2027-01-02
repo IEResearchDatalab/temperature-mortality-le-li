@@ -162,7 +162,7 @@ make_scenario_pdf <- function(tab, ssp) {
   row_tiles <- data.table(row = seq_len(nrow(display)),
                           fill = rep(c("#FFFFFF", "#F3F6F8"), length.out = nrow(display)))
   patch_note <- if (ssp == 1L) {
-    "SSP1 uses the documented 0.9995 replacement for survival ratios rounded to exactly one."
+    "SSP1 uses Wittgenstein survival ratios as given."
   } else if (ssp == 2L) {
     "SSP2 includes 12 Swiss cities under the documented mortality-shape warning."
   } else ""
@@ -244,7 +244,7 @@ if (all(1:3 %in% ssp_set)) {
       title = "SSP1-2.6, SSP2-4.5 and SSP3-7.0 comparison in 2095-99",
       subtitle = "Europe and four regions; central estimates for people aged 65+",
       caption = paste(
-        "SSP1 uses the documented 0.9995 survival-ratio replacement; SSP2 retains its mortality-shape warning.",
+        "SSP2 retains its mortality-shape warning.",
         "Central estimates, no uncertainty intervals. Full 35-geography values are supplied in the source CSV."
       )
     ) +

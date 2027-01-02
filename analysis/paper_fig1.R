@@ -12,8 +12,8 @@
 # How to run: BATCH_ROOT=results/europe/heatsplit_20261013 \
 #   FIGURE_ROOT=results/paper_output_new GEO_LEVEL=all SSP_SET=1,2,3 \
 #   Rscript analysis/paper_fig1.R
-# Notes: SSP1 uses the exploratory 0.9995 replacement; its batch and SSP2
-#   bypass the shape check. These are not production runs; see README.md.
+# Notes: SSP1 uses Wittgenstein survival ratios as given. SSP1 and SSP2 bypass the
+#   shape check; see README.md.
 ################################################################################
 source("analysis/output_names.R")
 
@@ -101,7 +101,6 @@ assr <- fread("data/wittgenstein_assr.csv")[
   ssp %in% ssp_set & age %chin% source_bands & sex %chin% c("Female", "Male"),
   .(ssp = as.integer(ssp), country = CNTR_CODE, source_band = as.character(age), sex,
     year_start = as.integer(sub("^([0-9]{4}).*$", "\\1", period)), assr = as.numeric(assr))]
-assr[ssp == 1L & assr == 1, assr := 0.9995]
 country_band <- merge(pop, assr, by = c("ssp", "country", "source_band", "sex", "year_start"))
 country_band <- merge(country_band, age_map, by = "source_band", all.x = TRUE)
 if (!nrow(country_band) || anyNA(country_band[, .(pop_k, assr, agegroup)]))
@@ -281,7 +280,7 @@ footnote <- paste(
   sprintf("Heat ranges: moderate = MMT to historical (2000–2014) P%s; normal extreme = historical to projected P%s; extreme = above projected P%s.", heat_percentile, heat_percentile, heat_percentile),
   sprintf("Cold ranges: extreme = below historical P%s; moderate = historical P%s to MMT. Pale bars use the same colours as the upper bars.", cold_percentile, cold_percentile),
   sprintf("Projected P%s is the historical P%s plus the change in the calibrated GCM P%s over the %d preceding years. Without climate change, the normal extreme band is empty or nearly so.", heat_percentile, heat_percentile, heat_percentile, extreme_window_years),
-  "95+ includes 100+. For SSP1, Wittgenstein survival ratios stored as exactly 1 were set to 0.9995. Central estimates, mean of 19 GCMs; no uncertainty intervals.",
+  "95+ includes 100+. Central estimates, mean of 19 GCMs; no uncertainty intervals.",
   sep = "\n")
 
 make_plot <- function(d) {
@@ -425,8 +424,7 @@ readme <- c(
         "Attributable deaths are averaged over 19 GCMs before cities are pooled and annual risk is calculated.",
         "The 65–69 and 70–74 bands use the 65–74 exposure-response function.",
         "The 75–79 and 80–84 bands use 75–84. The 85–89, 90–94 and 95+ bands use 85+."),
-  "", paste("SSP1–2.6 sets survival ratios stored as exactly 1 to 0.9995 as a sensitivity.",
-            "SSP2–4.5 includes 12 Swiss cities with within-age-band mortality-shape warnings; the maximum decline is 11.09%."),
+  "", paste("SSP2–4.5 includes 12 Swiss cities with within-age-band mortality-shape warnings; the maximum decline is 11.09%."),
   "", "## Extreme-temperature thresholds", "",
   paste(sprintf("This build uses historical P%s for extreme cold and historical/projected P%s for extreme heat, with a %d-year trailing window.", cold_percentile, heat_percentile, extreme_window_years),
         "The early Europe Version A maximum is set by Benidorm (ES044C), Spain.",
