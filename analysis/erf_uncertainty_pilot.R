@@ -29,6 +29,9 @@ ssp_text <- as.character(ssp)
 gcm <- Sys.getenv("GCM", "GFDL_ESM4")
 batch_root <- Sys.getenv("BATCH_ROOT", "results/europe/heatsplit_20261013")
 uncertainty_root <- Sys.getenv("UNCERTAINTY_ROOT", "results/europe/uncertainty_20261104")
+# Heat threshold percentile and trailing window, as in pipeline/00_pkg_params.R (defaults = main run).
+heat_prob <- as.numeric(Sys.getenv("EXTREME_HEAT_PROB", "0.975"))
+ext_window <- as.integer(Sys.getenv("EXTREME_WINDOW_YEARS", "15"))
 draw_text <- Sys.getenv("DRAW_IDS", "1-500")
 city_text <- Sys.getenv("CITY_IDS", "all")
 
@@ -217,12 +220,12 @@ for (ci in seq_along(selected_cities)) {
     isimip3(ref$full, full, full, ref$year, year, year)
   }, by = .(month, year5)]
   static_p97 <- unique(thresholds[URAU_CODE == city, p97_5])
-  model_base <- quantile(cal[year %between% histrange, full], 0.975, na.rm = TRUE)
+  model_base <- quantile(cal[year %between% histrange, full], heat_prob, na.rm = TRUE)
   moving <- rbindlist(lapply(2015:2099, function(target) {
-    w <- cal[year %between% c(target - 15L, target - 1L), full]
+    w <- cal[year %between% c(target - ext_window, target - 1L), full]
     data.table(year = target, moving = max(
       static_p97,
-      static_p97 + quantile(w, 0.975, na.rm = TRUE) - model_base
+      static_p97 + quantile(w, heat_prob, na.rm = TRUE) - model_base
     ))
   }))
 

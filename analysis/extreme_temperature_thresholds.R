@@ -53,8 +53,7 @@ footnote_for <- function(version) {
     "percentile (ERA5-Land, 2000–2014) plus the change in the calibrated GCM",
     "97.5th percentile over the 15 preceding years; it never falls below the",
     "historical value. Without climate change the threshold stays at the",
-    "historical value. For SSP1, Wittgenstein Centre survival ratios stored as",
-    "exactly 1 were set to 0.9995 (this does not affect temperatures).",
+    "historical value.",
     summary
   )
   paste(strwrap(text, width = 145L), collapse = "\n")

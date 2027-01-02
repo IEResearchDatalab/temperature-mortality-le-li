@@ -201,13 +201,16 @@ if (nrow(cause_dt) != length(branch_levels) * length(sort(unique(master$year))) 
   stop("Decomposition input grid is incomplete or oversized.", call. = FALSE)
 }
 
-#----- Lloyd et al. (2024) / Aburto et al. (2022) functions (unchanged)
+#----- Lloyd et al. (2024) / Aburto et al. (2022) functions. Only change: Lx = lx(1-exp(-m n))/m is computed with
+# expm1 instead of dx/m. Mathematically identical, but dx/m loses all precision for rates near 0, which
+# Horiuchi paths reach when a rate is 0 at one end (SSP1 survival ratios as given): closure errors up to 0.1 y.
+# Central outputs are unchanged to 1e-11.
 
 life_expectancy_from_mx_65plus <- function(mx, x, nx = c(rep(1, 100 - 65), Inf), age = 0) {
   px <- exp(-mx * nx)
   lx <- head(cumprod(c(1, px)), -1)
   dx <- c(-diff(lx), tail(lx, 1))
-  Lx <- ifelse(mx == 0, lx * nx, dx / mx)
+  Lx <- ifelse(mx == 0, lx * nx, -lx * expm1(-mx * nx) / mx)
   Tx <- rev(cumsum(rev(Lx)))
   ex <- Tx / lx
   ex[age + 1]
@@ -218,7 +221,7 @@ sd_from_mx_fun_65_plus <- function(mx, x, nx = c(rep(1, 100 - 65), Inf), age = 0
   px <- exp(-mx * nx)
   lx <- head(cumprod(c(1, px)), -1)
   dx <- c(-diff(lx), tail(lx, 1))
-  Lx <- ifelse(mx == 0, lx * nx, dx / mx)
+  Lx <- ifelse(mx == 0, lx * nx, -lx * expm1(-mx * nx) / mx)
   Tx <- rev(cumsum(rev(Lx)))
   ex <- Tx / lx
   sqrt(sum(dx * (x_conditional + 0.5 - ex[age + 1])^2))

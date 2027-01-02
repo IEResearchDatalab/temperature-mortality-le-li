@@ -1,0 +1,4 @@
+cd ~/claude_scratch/261223_overnight/wt
+for cfg in main p95 w30; do
+  env BATCH_ROOT=/home/daniprec/SHARED/temperature-mortality-le-li/results/europe/nexv12_20261223/main UNC_ROOT=/home/daniprec/SHARED/temperature-mortality-le-li/results/europe/nexv12_20261223/uncertainty/$cfg OUT_DIR=/home/daniprec/SHARED/temperature-mortality-le-li/results/europe/nexv12_20261223/fig1_sens_20270102/ghost_$cfg python3 /home/daniprec/SHARED/temperature-mortality-le-li/results/europe/nexv12_20261223/fig1_sens_20270102/figure1_ghost_draws.py > /home/daniprec/SHARED/temperature-mortality-le-li/results/europe/nexv12_20261223/fig1_sens_20270102/ghost_draws_$cfg.log 2>&1 && echo "ghost draws $cfg OK" >> /home/daniprec/SHARED/temperature-mortality-le-li/results/europe/nexv12_20261223/fig1_sens_20270102/status.txt || echo "ghost draws $cfg FAIL" >> /home/daniprec/SHARED/temperature-mortality-le-li/results/europe/nexv12_20261223/fig1_sens_20270102/status.txt
+done

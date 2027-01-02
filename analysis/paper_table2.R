@@ -428,7 +428,7 @@ calculate_one <- function(ssp, geo) {
       heat_pct = 100 * heat_months / (12 * g1),
       cold_and_heat_together_pct = 100 * together_months / (12 * g1),
       reduction_due_to_warming_pct = 100 * all_loss / g0,
-      note = "SSP1 uses exploratory 0.9995 replacement; SSP2 includes 12 Swiss cities with mortality-shape check bypassed. Neither is a production run."
+      note = "SSP2 includes 12 Swiss cities with mortality-shape check bypassed."
     ),
     sx = data.table(
       ssp = ssp, scenario = c("SSP1-2.6", "SSP2-4.5", "SSP3-7.0")[ssp],
@@ -438,7 +438,7 @@ calculate_one <- function(ssp, geo) {
       cold_and_heat_together_months = together_months,
       reduction_due_to_warming_all_temperatures_pct = 100 * all_loss / g0,
       reduction_due_to_warming_through_heat_alone_pct = 100 * heat_loss / g0,
-      note = "SSP1 uses exploratory 0.9995 replacement; SSP2 includes 12 Swiss cities with mortality-shape check bypassed. Neither is a production run."
+      note = "SSP2 includes 12 Swiss cities with mortality-shape check bypassed."
     ),
     comparison = list(
       ssp = ssp, level = level, id = id, geography = label,
@@ -933,7 +933,7 @@ check_rows[[length(check_rows) + 1L]] <- data.table(
   observed = NA_real_, expected = NA_real_, difference = NA_real_, tolerance = NA_real_,
   status = "INFO",
   note = paste(
-    "The 0.9995 survival-ratio replacement is an exploratory sensitivity, not a production run.",
+    "SSP1 uses Wittgenstein survival ratios as given (no replacement).",
     "See SSP1 run manifests under", batch_root
   )
 )
@@ -962,7 +962,7 @@ for (ssp in 1:2) {
   bypass <- sub("^skip_mx_plausibility_check=", "", grep(
     "^skip_mx_plausibility_check=", settings, value = TRUE
   ))
-  expected_replacement <- if (ssp == 1L) "0.9995" else "none"
+  expected_replacement <- "none"
   provenance_ok <- length(replacement) == 1L &&
     identical(replacement, expected_replacement) &&
     length(bypass) == 1L && identical(bypass, "1")
@@ -1078,9 +1078,9 @@ readme <- c(
   uncertainty_note,
   "",
   paste(
-    "The SSP1 0.9995 survival-ratio replacement and SSP2 inclusion of 12",
-    "Swiss cities with the mortality-shape check bypassed are exploratory",
-    "sensitivities, not production runs. They are retained as caveats in this",
+    "The SSP2 inclusion of 12",
+    "Swiss cities with the mortality-shape check bypassed is an exploratory",
+    "sensitivity, not a production run. They are retained as caveats in this",
     "table output. The Table 2, Table Sx, level, level-change, and LI65+",
     "decomposition CSVs carry an `exploratory` flag (`TRUE` for SSP1 and SSP2;",
     "`FALSE` for SSP3)."
